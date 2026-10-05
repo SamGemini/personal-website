@@ -11,6 +11,7 @@
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const safeUrl = u => /^https?:\/\//i.test(u || "") ? u : null;
   const fmt = n => n.toLocaleString("en-US");
+  const cleanPct = p => Number.isFinite(p) ? Math.max(0, Math.min(100, Math.round(p))) : 0;
 
   // ------------------------------------------------------------------ progress store
   const Store = {
@@ -74,10 +75,11 @@
     ahead() {
       return Object.keys(KNOWN).some(c => Object.entries(Store.load(c)).some(([id, v]) => {
         const r = (this.remote[c] || {})[id];
-        return validId(c, id) && v && (!r || String(v.at || "") > String(r.at || ""));
+        return validId(c, id) && v && (!r || String(v.at || "") > String(r.at || "") || (v.pct || 0) > (r.pct || 0));
       }));
     },
-    // Newest change per item wins; returns true if anything here changed.
+    // Newest change per item wins, except reading depth: the furthest point any device reached wins.
+    // Returns true if anything here changed.
     merge(remote) {
       let any = false;
       for (const coll of Object.keys(KNOWN)) {
@@ -88,8 +90,12 @@
         for (const [id, v] of Object.entries(items)) {
           if (!validId(coll, id) || !v || typeof v !== "object") continue;
           const cur = mine[id];
-          if (cur && String(cur.at || "") >= String(v.at || "")) continue;
-          mine[id] = { read: v.read === true, note: typeof v.note === "string" ? v.note : "", at: typeof v.at === "string" ? v.at : undefined };
+          const pct = Math.max((cur && cur.pct) || 0, cleanPct(v.pct));
+          if (cur && String(cur.at || "") >= String(v.at || "")) {
+            if (pct > (cur.pct || 0)) { cur.pct = pct; dirty = true; }
+            continue;
+          }
+          mine[id] = { read: v.read === true, note: typeof v.note === "string" ? v.note : "", at: typeof v.at === "string" ? v.at : undefined, ...(pct ? { pct } : {}) };
           dirty = true;
         }
         if (dirty) { Store.save(coll); Store.listeners.forEach(fn => fn(coll, null)); any = true; }
@@ -171,7 +177,8 @@
             const a = String(cur.note || "").trim();
             const b = typeof v.note === "string" ? v.note.trim() : "";
             const note = !a ? b : !b || a === b ? a : a + "\n\n---\n" + b;
-            mine[id] = { read: !!(cur.read || v.read === true), note, at: cur.at || (typeof v.at === "string" ? v.at : undefined) };
+            const pct = Math.max(cur.pct || 0, cleanPct(v.pct));
+            mine[id] = { read: !!(cur.read || v.read === true), note, at: cur.at || (typeof v.at === "string" ? v.at : undefined), ...(pct ? { pct } : {}) };
             n++;
           }
           Store.save(coll);
@@ -327,6 +334,44 @@
   const view = { filter: "all", tier: "all", q: "", open: null };
   let R = null; // { data, items, index }
 
+  // ------------------------------------------------------------------ reading depth (Money Stuff)
+  // While an article is open, a ring shows how far the bottom of the screen has got through the article
+  // text. The furthest point reached is saved per article (and synced), and the list shows it for
+  // unread articles once it passes 20%.
+  const DEPTH = COLL === "moneystuff";
+  const RING_ZONE = 96;   // the ring shows while the article text reaches into this bottom strip, so it never covers the notes or buttons
+  const ringSvg = (p, w) => `<svg viewBox="0 0 36 36" aria-hidden="true"><circle class="ring-track" cx="18" cy="18" r="15" stroke-width="${w}"/>` +
+    `<circle class="ring-fill" cx="18" cy="18" r="15" stroke-width="${w}" pathLength="100" stroke-dasharray="100" stroke-dashoffset="${100 - p}" transform="rotate(-90 18 18)"/></svg>`;
+  const depthChip = s => DEPTH && !s.read && (s.pct || 0) >= 20
+    ? `<span class="pct-chip" title="Read ${s.pct}% of the way down">${ringSvg(s.pct, 5)}${s.pct}%</span>` : "";
+  let ring = null, depthRaf = 0;
+  function trackDepth() {
+    if (!DEPTH || !R) return;
+    const el = view.open && app.querySelector(`[data-item="${sel(view.open)}"]`);
+    const art = el && el.querySelector(".article");
+    const r = art && art.getBoundingClientRect();
+    const onScreen = r && r.height > 0 && r.top < innerHeight && r.bottom > 0;
+    if (!ring) {
+      ring = document.createElement("div");
+      ring.className = "reading-ring";
+      ring.setAttribute("aria-hidden", "true");
+      ring.innerHTML = ringSvg(0, 3.5) + `<span class="ring-num">0%</span>`;
+      document.body.appendChild(ring);
+    }
+    if (!onScreen) { ring.classList.remove("show"); return; }
+    const saved = Store.get(COLL, view.open).pct || 0;
+    const best = Math.max(saved, cleanPct(100 * (innerHeight - r.top) / r.height));
+    ring.querySelector(".ring-fill").setAttribute("stroke-dashoffset", String(100 - best));
+    ring.querySelector(".ring-num").textContent = best + "%";
+    ring.classList.toggle("show", r.bottom > innerHeight - RING_ZONE);
+    if (best >= saved + 2 || (best === 100 && saved < 100)) Store.set(COLL, view.open, { pct: best });
+  }
+  if (DEPTH) {
+    const onScroll = () => { if (!depthRaf) depthRaf = requestAnimationFrame(() => { depthRaf = 0; trackDepth(); }); };
+    addEventListener("scroll", onScroll, { passive: true });
+    addEventListener("resize", onScroll);
+  }
+
   async function startReader(key, load, sync) {
     app.innerHTML = `<div class="loading">Decrypting…</div>`;
     const data = await load(COLL);
@@ -407,7 +452,7 @@
       <button class="toggle" data-toggle="${esc(it.id)}" aria-expanded="${view.open === it.id}" aria-controls="body-${esc(it.id)}">
         <span class="item-title">${esc(it.title)}</span>
         ${it.sub ? `<span class="item-sub">${subIsDek ? `<span class="dek">${esc(it.sub)}</span>` : esc(it.sub)}</span>` : ""}
-        <span class="meta">${tierChip}${metas}${note}</span>
+        <span class="meta">${tierChip}${metas}${depthChip(s)}${note}</span>
       </button>
     </div>`;
   }
@@ -541,6 +586,7 @@
       el.style.scrollMarginTop = ((sticky ? bar.offsetHeight : 0) + 8) + "px";
       el.scrollIntoView({ block: "start" });
     }
+    trackDepth();
   }
 
   function collapse(el) {
@@ -548,6 +594,7 @@
     el.querySelector("[data-toggle]").setAttribute("aria-expanded", "false");
     const body = el.querySelector(".item-body");
     if (body) body.remove();
+    trackDepth();
   }
 
   function toggle(id) {
@@ -605,6 +652,9 @@
       const noteEl = meta.querySelector(".has-note");
       if (hasNote && !noteEl) meta.insertAdjacentHTML("beforeend", `<span class="has-note">✎ Note</span>`);
       if (!hasNote && noteEl) noteEl.remove();
+      const chip = meta.querySelector(".pct-chip"), chipHtml = depthChip(s);
+      if (chip) chip.remove();
+      if (chipHtml) { const n = meta.querySelector(".has-note"); if (n) n.insertAdjacentHTML("beforebegin", chipHtml); else meta.insertAdjacentHTML("beforeend", chipHtml); }
       const done = el.querySelector("[data-done]");
       if (done) done.textContent = s.read ? "Next unread" : "Mark read · next unread";
     }

@@ -294,3 +294,20 @@
   .chart-bar { height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; }
   .chart-bar i { display: block; height: 100%; background: var(--accent); }
   .chart-row .num { text-align: right; }
+
+  /* ---------- reading depth (Money Stuff) ---------- */
+  .ring-track { fill: none; stroke: var(--line); }
+  .ring-fill { fill: none; stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset 0.2s ease-out; }
+  .pct-chip { display: inline-flex; align-items: center; gap: 0.3rem; color: var(--accent); font: 500 0.75rem/1 var(--mono); }
+  .pct-chip svg { width: 12px; height: 12px; }
+  .reading-ring {
+    position: fixed; z-index: 5; width: 56px; height: 56px;
+    right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom));
+    display: grid; place-items: center; border-radius: 50%;
+    background: var(--surface); box-shadow: 0 0 0 1px var(--line), 0 4px 14px rgba(0, 0, 0, 0.12);
+    opacity: 0; transform: translateY(8px); transition: opacity 0.2s, transform 0.2s; pointer-events: none;
+  }
+  .reading-ring.show { opacity: 1; transform: none; }
+  .reading-ring svg { position: absolute; inset: 5px; width: calc(100% - 10px); height: calc(100% - 10px); }
+  .reading-ring .ring-num { position: relative; font: 600 0.75rem/1 var(--mono); color: var(--ink); }
+  @media (prefers-reduced-motion: reduce) { .ring-fill, .reading-ring { transition: none; } }
