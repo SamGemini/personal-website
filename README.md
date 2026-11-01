@@ -37,6 +37,24 @@ checkmarks and notes stay put; new ones get the next free ids, and links already
 python3 tools/add_moneystuff_html.py money_stuff_new_printable.html private/moneystuff.json
 ```
 
+### Business Ideas and Businesses For Sale
+
+These two collections are built from email newsletters, with a written take on every item. The
+pipeline lives outside this repo in `Desktop/newsletters` (see its `SPEC.md`):
+
+1. `fetch_newsletters.py fetch` saves new emails from Gmail, read-only.
+2. `extract_*.py` turns them into `items/<source>.json`.
+3. `make_batches.py` splits out the items that don't have a take yet; the takes go into `takes/<source>/`.
+
+Then pack and encrypt:
+
+```sh
+python3 tools/pack_newsletters.py      # -> private/ideas.json, private/forsale.json, cards in private/manifest.json
+SITE_PASSWORD='…' node tools/encrypt.mjs
+```
+
+Ids (`i001…`, `b001…`) are kept per item key, so checkmarks and notes survive refreshes.
+
 A new collection needs its JSON in `private/`, an entry in `private/manifest.json`, a page folder
 like `bluetorch/`, and a matching branch in `assets/reader.js`.
 

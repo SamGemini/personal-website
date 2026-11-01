@@ -196,6 +196,14 @@
   .review { background: var(--warn-soft); border-radius: 7px; padding: 0.7rem 0.85rem; display: grid; gap: 0.3rem; }
   .review .label { color: var(--warn); }
   .review p { margin: 0; font-size: 0.875rem; }
+  /* Claude's take on an idea or a business for sale */
+  .take { background: var(--accent-soft); border-radius: 7px; padding: 0.75rem 0.9rem; display: grid; gap: 0.45rem; max-width: 40rem; }
+  .take-top { display: flex; align-items: center; gap: 0.6rem; }
+  .take-top .label { color: var(--accent); }
+  .take p { margin: 0; font-size: 0.9375rem; line-height: 1.55; }
+  .take-list ul, .highlights { margin: 0.15rem 0 0; padding-left: 1.15rem; font-size: 0.875rem; display: grid; gap: 0.2rem; }
+  .highlights { max-width: 40rem; color: var(--ink); }
+  select.cat { flex: 0 1 14rem; min-width: 0; }
 
   /* Wide windows: the deal book gets a wider page and each company's fields flow in two columns. */
   @media (min-width: 900px) {

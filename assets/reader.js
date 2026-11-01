@@ -5,7 +5,7 @@
   const COLL = document.body.dataset.coll || null;
   const CHECK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="var(--accent-ink)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-  const KNOWN = { bluetorch: /^(deals|c\d{3})$/, moneystuff: /^a\d{3}$/ };
+  const KNOWN = { bluetorch: /^(deals|c\d{3})$/, moneystuff: /^a\d{3}$/, ideas: /^i\d{3,}$/, forsale: /^b\d{3,}$/ };
   const validId = (coll, id) => !!(KNOWN[coll] && KNOWN[coll].test(id));
   const sel = v => (window.CSS && CSS.escape) ? CSS.escape(String(v)) : String(v).replace(/["\\\]]/g, "\\$&");
   const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -255,6 +255,32 @@
           render: () => renderCompany(c),
         });
       }
+    } else if (coll === "ideas") {
+      // Half Baked ideas and Construction Physics essays, each with Claude's take (verdict -> A/B/C chip).
+      for (const x of data.items) {
+        const v = VERDICT[x.take && x.take.verdict] || null;
+        items.push({
+          id: x.id, title: x.title, sub: x.tagline || "", group: x.source,
+          tier: v && v.tier, tierLabel: v && v.label, cat: x.category,
+          meta: [shortDate(isoToLong(x.date)), x.kind, x.category],
+          hay: [x.title, x.tagline, x.source, x.category, ...x.sections.flatMap(s => [s.heading, ...s.paras]),
+                x.take ? [x.take.take, ...(x.take.risks || []), ...(x.take.opportunities || [])].join(" ") : ""].join(" ").toLowerCase(),
+          render: () => renderIdea(x),
+        });
+      }
+    } else if (coll === "forsale") {
+      for (const x of data.items) {
+        const v = VERDICT[x.take && x.take.verdict] || null;
+        const money = [x.priceText || "Price n/a", x.cashflowText, x.multiple ? `${x.multiple}×` : ""].filter(Boolean);
+        items.push({
+          id: x.id, title: x.title, sub: [x.industry, x.location].filter(Boolean).join(" · "),
+          tier: v && v.tier, tierLabel: v && v.label, cat: x.industry,
+          meta: [...money, shortDate(isoToLong(x.date)), x.source],
+          hay: [x.title, x.industry, x.location, x.source, x.financing, ...(x.highlights || []), ...(x.description || []),
+                x.take ? [x.take.take, ...(x.take.questions || []), ...(x.take.risks || [])].join(" ") : ""].join(" ").toLowerCase(),
+          render: () => renderListing(x),
+        });
+      }
     } else {
       for (const a of data.articles) {
         const mins = Math.max(1, Math.round(a.words / 230));
@@ -267,6 +293,18 @@
       }
     }
     return { data, items, index: Object.fromEntries(items.map(i => [i.id, i])) };
+  }
+
+  // Claude's verdict on an idea or listing, shown with the tier chip colors (green / blue / grey).
+  const VERDICT = {
+    "Promising": { tier: "A", label: "Promising" }, "Worth watching": { tier: "B", label: "Worth watching" },
+    "Worth a call": { tier: "A", label: "Worth a call" }, "Maybe": { tier: "B", label: "Maybe" },
+    "Pass": { tier: "C", label: "Pass" },
+  };
+  const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  function isoToLong(s) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || "");
+    return m ? `${MONTHS[+m[2] - 1]} ${+m[3]}, ${m[1]}` : (s || "");
   }
 
   function shortDate(s) {
@@ -330,8 +368,47 @@
     </div>`;
   }
 
+  function takeHtml(t) {
+    if (!t) return "";
+    const v = VERDICT[t.verdict];
+    const list = (label, arr) => arr && arr.length
+      ? `<div class="take-list"><span class="label">${label}</span><ul>${arr.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
+    return `<section class="take">
+      <div class="take-top"><span class="label">Claude’s take</span>${v ? `<span class="tier ${v.tier}">${esc(v.label)}</span>` : ""}</div>
+      <p>${esc(t.take)}</p>
+      ${list("Opportunities", t.opportunities)}${list("Ask the seller", t.questions)}${list("Risks", t.risks)}
+    </section>`;
+  }
+  const linksHtml = list => sourcesHtml(list.filter(l => l && safeUrl(l.url)));
+
+  function renderIdea(x) {
+    const body = x.sections.map(s => (s.heading ? `<h3>${esc(s.heading)}</h3>` : "") + s.paras.map(p => `<p>${esc(p)}</p>`).join("")).join("");
+    const links = [{ label: x.source === "Construction Physics" ? "Read the essay" : "Read online", url: x.url }, ...(x.links || [])];
+    return `${takeHtml(x.take)}
+      <div class="article">
+        <p class="src">${esc(isoToLong(x.date))} · ${esc(x.source)} · ${esc(x.kind)}</p>
+        ${x.tagline ? `<p class="dek">${esc(x.tagline)}</p>` : ""}
+        ${body}
+      </div>
+      ${linksHtml(links)}`;
+  }
+
+  function renderListing(x) {
+    const f = (label, val) => val ? `<div class="field"><dt class="label">${label}</dt><dd>${esc(val)}</dd></div>` : "";
+    return `<dl class="fields">
+        ${f("Asking price", x.priceText)}${f("Revenue", x.revenueText)}${f("Cash flow", x.cashflowText)}
+        ${f("Multiple", x.multiple ? `${x.multiple}× ${x.cashflowType || "cash flow"}` : "")}
+        ${f("Location", x.location)}${f("Industry", x.industry)}${f("Financing", x.financing)}
+        ${f("Listed", `${isoToLong(x.date)} · ${x.source}${x.offMarket ? " · off-market" : ""}`)}
+      </dl>
+      ${takeHtml(x.take)}
+      ${x.highlights && x.highlights.length ? `<ul class="highlights">${x.highlights.map(h => `<li>${esc(h)}</li>`).join("")}</ul>` : ""}
+      ${(x.description || []).map(p => `<p class="descriptor">${esc(p)}</p>`).join("")}
+      ${linksHtml([{ label: "Listing", url: x.link }, { label: "Newsletter issue", url: x.emailUrl }])}`;
+  }
+
   // ------------------------------------------------------------------ reader view
-  const view = { filter: "all", tier: "all", q: "", open: null };
+  const view = { filter: "all", tier: "all", cat: "all", q: "", open: null };
   let R = null; // { data, items, index }
 
   // ------------------------------------------------------------------ reading depth (Money Stuff)
@@ -416,6 +493,23 @@
         <button data-tier="all" aria-pressed="true">All tiers</button>
         ${["A", "B", "C"].map(t => `<button data-tier="${t}" aria-pressed="false" title="${esc(d.tiers[t] || t)}">${t} <span class="num">${counts[t]}</span></button>`).join("")}
       </div>`;
+    } else if (COLL === "ideas" || COLL === "forsale") {
+      intro = `<div class="label">${esc(d.kicker || "")}</div><h1>${esc(d.heading || "")}</h1>
+        <p class="lede">${esc(d.lede || "")}</p>`;
+      // Verdict filter (the tier buttons, relabelled) and a category / industry menu.
+      const order = COLL === "ideas" ? ["Promising", "Worth watching", "Pass"] : ["Worth a call", "Maybe", "Pass"];
+      const counts = {};
+      R.items.forEach(it => { if (it.tier) counts[it.tier] = (counts[it.tier] || 0) + 1; });
+      tierSeg = `<div class="seg" role="group" aria-label="Verdict">
+        <button data-tier="all" aria-pressed="true">All</button>
+        ${order.map(v => VERDICT[v]).map(v => `<button data-tier="${v.tier}" aria-pressed="false">${esc(v.label)} <span class="num">${counts[v.tier] || 0}</span></button>`).join("")}
+      </div>`;
+      const cats = {};
+      R.items.forEach(it => { if (it.cat) cats[it.cat] = (cats[it.cat] || 0) + 1; });
+      tierSeg += `<select class="search cat" data-cat aria-label="${COLL === "ideas" ? "Category" : "Industry"}">
+        <option value="all">${COLL === "ideas" ? "All categories" : "All industries"}</option>
+        ${Object.keys(cats).sort().map(c => `<option value="${esc(c)}">${esc(c)} (${cats[c]})</option>`).join("")}
+      </select>`;
     } else {
       intro = `<div class="label">${esc(d.kicker || "")}</div><h1>${esc(d.heading || "")}</h1>
         <p class="lede">${d.articles.length} newsletters, newest first: ${esc(shortDate(d.articles[0].date))} back to ${esc(shortDate(d.articles[d.articles.length - 1].date))}.</p>`;
@@ -428,7 +522,7 @@
         <div class="store-note" data-store></div>
       </div>
       <div class="toolbar">
-        <input class="search" id="search" type="search" placeholder="Search ${COLL === "bluetorch" ? "companies" : "articles"}…" aria-label="Search">
+        <input class="search" id="search" type="search" placeholder="Search ${({ bluetorch: "companies", ideas: "ideas", forsale: "businesses" })[COLL] || "articles"}…" aria-label="Search">
         <div class="seg" role="group" aria-label="Show">
           <button data-filter="all" aria-pressed="true">All</button>
           <button data-filter="unread" aria-pressed="false">Unread</button>
@@ -443,7 +537,7 @@
 
   function itemHead(it) {
     const s = Store.get(COLL, it.id);
-    const tierChip = /^[ABC]$/.test(it.tier || "") ? `<span class="tier ${it.tier}">Tier ${it.tier}</span>` : "";
+    const tierChip = /^[ABC]$/.test(it.tier || "") ? `<span class="tier ${it.tier}">${esc(it.tierLabel || "Tier " + it.tier)}</span>` : "";
     const metas = it.meta.map(m => `<span class="m">${esc(m)}</span>`).join("");
     const note = s.note && s.note.trim() ? `<span class="has-note">✎ Note</span>` : "";
     const subIsDek = COLL === "moneystuff";
@@ -464,6 +558,7 @@
       if (filter === "read" && !s.read) return false;
       if (filter === "unread" && s.read) return false;
       if (view.tier !== "all" && it.tier !== view.tier) return false;
+      if (view.cat !== "all" && it.cat !== view.cat) return false;
       if (q && !q.split(/\s+/).every(w => it.hay.includes(w) || (s.note || "").toLowerCase().includes(w))) return false;
       return true;
     });
@@ -478,6 +573,8 @@
     });
     app.querySelector("[data-lock]").addEventListener("click", () => Vault.lock());
     bindBackup(app, [COLL]);
+    const cat = app.querySelector("[data-cat]");
+    if (cat) cat.addEventListener("change", () => { view.cat = cat.value; drawList(); });
     app.addEventListener("click", e => {
       const b = e.target.closest("button");
       if (!b || !app.contains(b)) return;
@@ -539,7 +636,8 @@
     const list = app.querySelector("[data-list]");
     const vis = visibleItems();
     const total = R.items.length;
-    app.querySelector("[data-count]").textContent = vis.length === total ? `${total} sections` : `Showing ${vis.length} of ${total}`;
+    const noun = ({ ideas: "ideas and essays", forsale: "businesses" })[COLL] || "sections";
+    app.querySelector("[data-count]").textContent = vis.length === total ? `${total} ${noun}` : `Showing ${vis.length} of ${total}`;
     if (!vis.length) { list.innerHTML = `<div class="empty">Nothing matches. Clear the search or switch the filter.</div>`; updateProgress(); return; }
     let html = "", group = null;
     const groupSize = {};
