@@ -29,6 +29,14 @@ python3 tools/pack.py /tmp/bluetorch.json /tmp/moneystuff.json private
 SITE_PASSWORD='…' node tools/encrypt.mjs               # private/*.json -> data/*.enc
 ```
 
+To add newer Money Stuff issues without rebuilding from a PDF, merge a printable HTML collection
+(Desktop/dreaming's build_printable_articles.py output). Existing articles keep their ids, so
+checkmarks and notes stay put; new ones get the next free ids, and links already present are skipped:
+
+```sh
+python3 tools/add_moneystuff_html.py money_stuff_new_printable.html private/moneystuff.json
+```
+
 A new collection needs its JSON in `private/`, an entry in `private/manifest.json`, a page folder
 like `bluetorch/`, and a matching branch in `assets/reader.js`.
 
