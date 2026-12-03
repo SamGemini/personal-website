@@ -222,10 +222,13 @@
     moneystuff: svg('<rect x="3" y="6.5" width="18" height="11" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6.6 9.6v.01M17.4 14.4v.01"/>'),
     ideas: svg('<path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/><path d="M9.5 18.5h5M10.5 21h3"/>'),
     forsale: svg('<path d="M3 10l1.8-5.5h14.4L21 10a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M4.5 12.6V20h15v-7.4M10 20v-4.5h4V20"/>'),
-    leer: svg('<path d="M12 6.5c-2-1.5-4.6-2-8-2v13c3.4 0 6 .5 8 2 2-1.5 4.6-2 8-2v-13c-3.4 0-6 .5-8 2z"/><path d="M12 6.5v13"/>'),
+    leer: svg('<path d="M2.8 6h9.4M7.5 3.8V6M10.4 6c-.7 3.5-3 6.5-7 8.6M5.2 9.3c1.2 2.2 3.1 4 5.6 5"/><path d="M12.6 20.4l4.3-10.2 4.3 10.2M14.1 16.9h5.6"/>'),
     rc: svg('<path d="M20 11a8 8 0 0 0-14.6-4.5M4.5 3.5v3.6h3.6M4 13a8 8 0 0 0 14.6 4.5M19.5 20.5v-3.6h-3.6"/>'),
     spending: svg('<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3"/><path d="M4 7.5V17a2 2 0 0 0 2 2h14V8H6.5A2.5 2.5 0 0 1 4 7.5z"/><path d="M16.5 13.5v.01"/>'),
     _reader: svg('<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>'),
+    // Section headings: a desk lamp for Reading, a grid for Apps.
+    _reading: svg('<g transform="translate(12 12) scale(1.45) translate(-10.45 -13.45)" stroke-width="1.3"><path d="M4.5 20h7.5M8 20 5.8 13.4l4.6-5"/><path d="M11.6 6.9 16.4 8.8 11.2 14 9.3 9.2z" fill="currentColor"/></g>'),
+    _apps: svg('<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'),
     _link: svg('<path d="M10 6H6v12h12v-4"/><path d="M14 4h6v6M20 4l-9 9"/>'),
   };
   // The spending tracker's page exists only where the site is served with its own server
@@ -245,13 +248,13 @@
           <span class="go" aria-hidden="true">${ext ? "↗" : "→"}</span>
           ${ext ? "" : `<span class="pg"><span class="bar"><i style="width:${total ? Math.min(100, 100 * n / total).toFixed(1) : 0}%"></i></span><span class="num">${fmt(n)}/${fmt(total)} read</span></span>`}</a></li>`;
     };
-    const shelf = (label, list) => list.length ? `<h2 class="label shelf-label">${label}</h2><ul class="shelf">${list.map(tile).join("")}</ul>` : "";
+    const shelf = (label, logo, list) => list.length ? `<h2 class="label shelf-label">${logo}${label}</h2><ul class="shelf">${list.map(tile).join("")}</ul>` : "";
     const draw = () => {
       const apps = manifest.collections.filter(c => safeUrl(c.url));
       if (Sync.on && !apps.some(c => c.id === SPENDING.id)) apps.push({ ...SPENDING, url: new URL(ROOT + "spending", location.href).href });
       app.className = "wrap home";
       app.innerHTML = `<div class="topline"><h1 style="margin:0">Reading Desk</h1><button class="linkbtn" data-lock>Lock</button></div>
-        ${shelf("Reading", readers)}${shelf("Apps", apps)}
+        ${shelf("Reading", LOGO._reading, readers)}${shelf("Apps", LOGO._apps, apps)}
         <div style="margin-top:2rem">${backupHtml()}</div>`;
       app.querySelector("[data-lock]").addEventListener("click", () => Vault.lock());
       bindBackup(app, readers.map(c => c.id));

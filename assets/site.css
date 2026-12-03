@@ -84,7 +84,8 @@
     margin: 0 0 2rem;
   }
   .wrap.home { max-width: 62rem; }
-  .shelf-label { margin: 2rem 0 0.75rem; }
+  .shelf-label { margin: 2rem 0 0.75rem; display: flex; align-items: center; gap: 0.45rem; }
+  .shelf-label svg { width: 1.3rem; height: 1.3rem; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .shelf { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); }
   .tile {
     --hue: var(--accent);
