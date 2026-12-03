@@ -3,7 +3,10 @@
 A password-protected reading desk, published with GitHub Pages at
 https://samgemini.github.io/personal-website/
 
-- `index.html`: home page (links to each reader)
+- `index.html`: home page. One tile per reader and per outside app, each with its own logo and colour
+  (`LOGO` in `assets/reader.js`, colours keyed by card id in `assets/site.css`; a new card id gets a
+  plain logo until one is added there). On samgemini.fly.dev a Spending tile is added that links to
+  `/spending`, the household spending tracker's encrypted view-only copy, which is served by the Fly app.
 - `bluetorch/`, `moneystuff/`: reader pages. Each section can be checked off and has a notes box.
   Checkmarks and notes are saved in the browser. On https://samgemini.fly.dev/ (which mirrors this
   site) they also sync across devices: the browser derives a sync key and a server-side id from the

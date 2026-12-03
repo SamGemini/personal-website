@@ -214,19 +214,45 @@
   }
 
   // ------------------------------------------------------------------ home
+  // Each tile gets a logo and a colour of its own (site.css keys the colour off data-id), so the
+  // destinations can be told apart at a glance. Ids without a logo fall back to a plain one.
+  const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+  const LOGO = {
+    bluetorch: svg('<path d="M12 2.5c1 2.6 4 4.3 4 7.6a4 4 0 0 1-8 0c0-1.5.7-2.6 1.6-3.4.2 1.2.9 1.9 1.6 2.1-.3-2.3.1-4.6.8-6.3z"/><path d="M9.7 16.5h4.6l-.9 5h-2.8z"/>'),
+    moneystuff: svg('<rect x="3" y="6.5" width="18" height="11" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6.6 9.6v.01M17.4 14.4v.01"/>'),
+    ideas: svg('<path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/><path d="M9.5 18.5h5M10.5 21h3"/>'),
+    forsale: svg('<path d="M3 10l1.8-5.5h14.4L21 10a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M4.5 12.6V20h15v-7.4M10 20v-4.5h4V20"/>'),
+    leer: svg('<path d="M12 6.5c-2-1.5-4.6-2-8-2v13c3.4 0 6 .5 8 2 2-1.5 4.6-2 8-2v-13c-3.4 0-6 .5-8 2z"/><path d="M12 6.5v13"/>'),
+    rc: svg('<path d="M20 11a8 8 0 0 0-14.6-4.5M4.5 3.5v3.6h3.6M4 13a8 8 0 0 0 14.6 4.5M19.5 20.5v-3.6h-3.6"/>'),
+    spending: svg('<path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v3"/><path d="M4 7.5V17a2 2 0 0 0 2 2h14V8H6.5A2.5 2.5 0 0 1 4 7.5z"/><path d="M16.5 13.5v.01"/>'),
+    _reader: svg('<path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/>'),
+    _link: svg('<path d="M10 6H6v12h12v-4"/><path d="M14 4h6v6M20 4l-9 9"/>'),
+  };
+  // The spending tracker's page exists only where the site is served with its own server
+  // (samgemini.fly.dev), the same place the sync API lives, so its tile appears only there.
+  const SPENDING = { id: "spending", title: "Spending", blurb: "Household budget, by month and by trip" };
+
   async function startHome(key, load, sync) {
     const manifest = await load("manifest");
-    const colls = manifest.collections;
     // Entries with a `url` are links to outside apps (e.g. Leer): no reader page, no read count.
-    const readers = colls.filter(c => !safeUrl(c.url));
+    const readers = manifest.collections.filter(c => !safeUrl(c.url));
     readers.forEach(c => Store.load(c.id));
+    const tile = c => {
+      const ext = safeUrl(c.url), total = Number(c.total) || 0, n = ext ? 0 : readCount(c.id);
+      return `<li><a class="tile" data-id="${esc(c.id)}" href="${esc(ext || (/^[a-z0-9-]+\/$/.test(c.path) ? c.path : "./"))}"${ext ? ' rel="noopener noreferrer"' : ""}>
+          <span class="logo">${LOGO[c.id] || (ext ? LOGO._link : LOGO._reader)}</span>
+          <span class="tx"><span class="t">${esc(c.title)}</span><span class="s">${esc(c.blurb)}</span></span>
+          <span class="go" aria-hidden="true">${ext ? "↗" : "→"}</span>
+          ${ext ? "" : `<span class="pg"><span class="bar"><i style="width:${total ? Math.min(100, 100 * n / total).toFixed(1) : 0}%"></i></span><span class="num">${fmt(n)}/${fmt(total)} read</span></span>`}</a></li>`;
+    };
+    const shelf = (label, list) => list.length ? `<h2 class="label shelf-label">${label}</h2><ul class="shelf">${list.map(tile).join("")}</ul>` : "";
     const draw = () => {
+      const apps = manifest.collections.filter(c => safeUrl(c.url));
+      if (Sync.on && !apps.some(c => c.id === SPENDING.id)) apps.push({ ...SPENDING, url: new URL(ROOT + "spending", location.href).href });
       app.className = "wrap home";
       app.innerHTML = `<div class="topline"><h1 style="margin:0">Reading Desk</h1><button class="linkbtn" data-lock>Lock</button></div>
-        <ul class="shelf" style="margin-top:2rem">${colls.map(c => { const ext = safeUrl(c.url); return `<li><a href="${esc(ext || (/^[a-z0-9-]+\/$/.test(c.path) ? c.path : "./"))}"${ext ? ' rel="noopener noreferrer"' : ""}><span class="t">${esc(c.title)}</span>
-          <span class="s">${esc(c.blurb)}${ext ? "" : ` · <span class="num">${readCount(c.id)}/${esc(c.total)}</span> read`}</span>
-          <span class="go" aria-hidden="true">${ext ? "↗" : "→"}</span></a></li>`; }).join("")}</ul>
-        <div style="margin-top:1.5rem">${backupHtml()}</div>`;
+        ${shelf("Reading", readers)}${shelf("Apps", apps)}
+        <div style="margin-top:2rem">${backupHtml()}</div>`;
       app.querySelector("[data-lock]").addEventListener("click", () => Vault.lock());
       bindBackup(app, readers.map(c => c.id));
     };
